@@ -151,7 +151,7 @@ def interpolate_signal(all_data, signal_col):
 if __name__ == "__main__":
 
     # Wczytanie pliku .mat
-    data = loadmat('D:\\SmartScience\\Projekty\\KolejeWielkopolskie_Leszno\\Dane\\Julian_Tramwaje\\Leszno_Ostrow\\01_StartDepo\\StartDepo 1.mat')
+    data = loadmat('D:\\SmartScience\\Projekty\\KolejeWielkopolskie_Leszno\\Dane\\Julian_Tramwaje\\Leszno_Ostrow\\01_StartDepo\\StartDepo1.mat')
 
     # Wczytanie wszystkich sygnałów
     signals = []
@@ -200,7 +200,13 @@ if __name__ == "__main__":
 
     # print(f"Pierwsze 10 próbek sygnału GPS:")
     # print(np.column_stack((time_data[:10], gps_data[:10])))
-    import matplotlib.pyplot as plt
+    # import matplotlib.pyplot as plt
+    #
+    # plt.plot(time, vibe)
+    # plt.show()
 
-    plt.plot(time, vibe)
-    plt.show()
+    from enProcessing import rideCharacteristic
+
+    aa = rideCharacteristic(all_data, [1,2])
+
+    print("done")
