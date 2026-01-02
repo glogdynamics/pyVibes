@@ -2,37 +2,62 @@ from core.registry import register
 import numpy as np
 from scipy.signal import butter as sp_butter
 from scipy.signal import upfirdn, lfilter, firwin
+from typing import Sequence
 
 
 @register("ride characteristics")
-def rideCharacteristic(data, distance: list, recordFrequency=4000, resampleFactor=10, lowerBand=0.4, upperBand=10,
-                       rmsWindow=100) -> list[float, float]:
+def rideCharacteristic(appState,
+                       distance: list = [1, 2],
+                       recordFrequency=1200,
+                       resampleFactor=3,
+                       lowerBand=0.4,
+                       upperBand=10,
+                       rmsWindow=100
+                       ) -> np.array:
     """Measured in vehicle body in vertical(Z) and horizontal(Y) direction
 
     """
+    dtaIdx = 0
+    data = appState.dataRaw[dtaIdx]
 
     print("Resampling start!")
+    # Need to fill nan's
+    gpsUpFreq = interpolate_nans(data)
+    dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
+    # Subtract mean values from vibrations
+    dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25])) * 9.81
+    appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
 
-    dataResampled = matlab_resample(data, 1, resampleFactor)
-    dataResampled = (dataResampled - np.mean(dataResampled)) * 9.81
-
-    print("Filter definition")
+    print("Bandpass filtering!")
     [Bp04, Ap10] = butter(2, [lowerBand, upperBand], btype="bandpass", fs=recordFrequency, output='ba')
-    dataFiltered = lfilter(Bp04, Ap10, dataResampled)
+    # Filter only vibes!
+    dataFiltered = lfilter(Bp04, Ap10, dataResampled[13:25])
+    dataResampled[13:25] = dataFiltered
 
+    # Remove first and last 100 rows due to filter mess
+    dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)
+    dataResampled = np.delete(dataResampled, slice(len(dataResampled[:,0])-100, len(dataResampled[:,0]), 1), axis=0)
+
+    print("Moving average proceed!")
     # Add column with distance
-    # Need to upsample GPS
-    dataFiltered = interpolate_nans(dataFiltered)
-    # nowa kolumna
-    new_col = compute_distance(dataFiltered[:, distance[0]:distance[1]])
+    timeIncrement = dataResampled[1][0] -dataResampled[0][0]
+    new_col = compute_distance(dataResampled[:, distance[0]:distance[1]+1], timeIncrement)
+    new_col = np.reshape(new_col, [-1, 1])
+    appState.dataHeaders[dtaIdx].append('Distance [m]')
 
-    # wstawienie jako ostatnia kolumna
-    B = np.column_stack([dataResampled, new_col])
+    # Insert it
+    dataResampled = np.hstack((dataResampled, new_col))
+    columns = len(dataResampled[0]) -1
+    signal_cols = list(range(13, 25))
 
-    print("Moving averaging")
-    #dataResampledRMS = compute_sliding_rms_from_gps(distance, dataFiltered, window_m=rmsWindow)
+    # Moving average along distance
 
-    return dataFiltered
+    #dataResampledRMS = compute_sliding_rms_from_gps(dataResampled, columns, window_m=rmsWindow)
+    dataResampledRMS = sliding_rms_by_distance(dataResampled, columns, signal_cols, 100)
+
+    appState.dataPostPro.append(dataResampledRMS)
+
+    return dataResampledRMS
 
 
 def matlab_resample(matrix, resample_rate, orig_sample_rate):
@@ -100,53 +125,61 @@ def butter(N, Wn, btype='low', analog=False, output='ba', fs=None):
     """
     return sp_butter(N, Wn, btype=btype, analog=analog, output=output, fs=fs)
 
-#
-# def compute_sliding_rms_from_gps(
-#         time_dist: List[Tuple[float, float, float, float]],
-#         signal: List[float],
-#         window_m: float = 25.0,
-#         min_samples: int = 2,
-# ):
-#     """
-#     time_dist : [(t, dist, lat, long)]    dystans narastający z czasem
-#     signal    : [value]        sygnał bez czasu (równomiernie próbkowany)
-#
-#     Zwraca:
-#     -------
-#     [(distance, rms)]
-#     """
-#
-#     # --- 1. dane GPS ---
-#     t_gps, d_gps, lat_gps, long_gps = zip(*time_dist)
-#     t_start, t_end = t_gps[0], t_gps[-1]
-#
-#     # --- 2. sztuczny czas dla sygnału ---
-#     n_sig = len(signal)
-#     t_signal = np.linspace(t_start, t_end, n_sig)
-#
-#     # --- 3. interpolacja dystansu do czasu sygnału ---
-#     dist_interp = np.interp(t_signal, t_gps, d_gps)
-#     lat_interp = np.interp(t_signal, t_gps, lat_gps)
-#     long_interp = np.interp(t_signal, t_gps, long_gps)
-#
-#     # --- 4. pełzający RMS co próbkę ---
-#     distances = dist_interp
-#     values = np.array(signal)
-#
-#     n = len(values)
-#     results = []
-#     j = 0
-#
-#     for i in range(n):
-#         while j < n and distances[j] - distances[i] <= window_m:
-#             j += 1
-#
-#         count = j - i
-#         if count >= min_samples:
-#             rms = math.sqrt(np.mean(values[i:j] ** 2))
-#             results.append((distances[i], lat_interp[i], long_interp[i], rms))
-#
-#     return results
+
+def compute_sliding_rms_from_gps(
+        signal,
+        distanceColumnNo: int,
+        window_m: float = 25.0,
+        min_samples: int = 2,
+        ) -> np.array:
+    """
+    Evaluates moving average based on GPS.
+    :param distanceColumnNo:
+    :param signal:
+    :param window_m:
+    :param min_samples:
+    :return:
+    """
+
+    n = len(signal[:,0])
+    results = []
+    j = 0
+    rms = np.empty_like(signal)
+
+    for i in range(n):
+        while j < n and signal[j][distanceColumnNo] - signal[i][distanceColumnNo] <= window_m:
+            j += 1
+
+        count = j - i
+        if count >= min_samples:
+            rms[i:j, 13:25] = np.sqrt(np.mean(signal[i:j, 13:25] ** 2))
+            #results.append(rms)
+
+    #results.append(rms)
+
+    return rms
+
+
+def rmsByDist(signal: np.array,
+              distanceColumnNo: int,
+              rmsDistance: float,
+              min_samples: int = 2
+              ) -> np.array:
+
+    dist = signal[:, distanceColumnNo]
+    rmsData = np.empty_like(signal)
+    X = signal[:, 13:25]  # (n, n_channels)
+    n, n_ch = X.shape
+    X2 = X ** 2
+
+    lowerIdx = 0
+    upperIdx = 0
+
+    for i in range(1, len(signal[:,0])):
+
+        runDistance = dist[i] -dist[lowerIdx]
+
+    return rmsData
 
 
 # GPS processing
@@ -172,7 +205,7 @@ def compute_distance(
         timeIncrement: float,
         min_displacement: float = 3.0,  # [m]
         min_speed: float = 0.3  # [m/s]
-        ) -> list:
+        ) -> np.array:
     """
     Liczy dystans z trajektorii GPS, odporny na wolny ruch i szum.
 
@@ -182,7 +215,7 @@ def compute_distance(
     """
     path = []
     # time distance lat long
-    path.append([0, 0, points[0][0], points[0][1]])
+    path.append(0)
 
     # points = list(points)
     if len(points) < 2:
@@ -203,31 +236,116 @@ def compute_distance(
 
         # odrzucenie szumu GPS
         if d < min_displacement:
+            path.append(total_distance)
             continue
 
         # odrzucenie pozornego ruchu
         if speed < min_speed:
+            path.append(total_distance)
             continue
 
         total_distance += d
         anchor = current  # nowy punkt odniesienia
-        path.append([totaTime, total_distance, lat2, lon2])
+        path.append(total_distance)
+
+    path = np.array(path)
 
     return path
 
 
-def interpolate_nans(matrix):
+def interpolate_nans(arr):
     """
     Interpoluje liniowo wszystkie NaN w macierzy 2D wzdłuż kolumn (czas w kolumnie 0).
     """
-    t = matrix[:,0]  # zakładamy, że kolumna 0 = czas
-    res = matrix.copy()
 
-    for i in range(1, matrix.shape[1]):  # pomijamy czas
-        col = res[:,i]
-        nans = np.isnan(col)
-        if np.any(nans):
-            valid = ~nans
-            res[nans, i] = np.interp(t[nans], t[valid], col[valid])
+    arr = arr.copy()  # żeby nie nadpisywać oryginału
+    n_rows, n_cols = arr.shape
 
-    return res
+    for col in range(n_cols):
+        col_data = arr[:, col]
+        nan_mask = np.isnan(col_data)
+
+        if nan_mask.any():
+            # Indeksy znanych wartości
+            known_idx = np.where(~nan_mask)[0]
+            known_vals = col_data[known_idx]
+
+            # Indeksy braków
+            missing_idx = np.where(nan_mask)[0]
+
+            # Interpolacja liniowa
+            arr[missing_idx, col] = np.interp(missing_idx, known_idx, known_vals)
+
+    return arr
+
+
+
+def sliding_rms_by_distance(
+    data: np.ndarray,
+    distance_col: int,
+    signal_cols: Sequence[int],
+    window_m: float,
+    min_samples: int = 2,
+    ):
+    """
+    Oblicza sliding RMS po dystansie dla wybranych kolumn sygnałów.
+
+    Parametry
+    ----------
+    data : np.ndarray
+        Macierz danych (N x M), kolumny = sygnały, wiersze = próbki.
+    distance_col : int
+        Indeks kolumny zawierającej dystans narastający.
+    signal_cols : Sequence[int]
+        Indeksy kolumn, dla których liczony jest RMS.
+    window_m : float
+        Szerokość okna RMS w metrach.
+    min_samples : int
+        Minimalna liczba próbek w oknie.
+
+    Zwraca
+    -------
+    rms : np.ndarray
+        Macierz (N x len(signal_cols)) z RMS.
+        Wiersz i odpowiada początkowi okna.
+    """
+
+    dist = data[:, distance_col]
+    X = data[:, signal_cols]
+
+    n, n_ch = X.shape
+
+    # --- kwadraty sygnałów ---
+    X2 = X ** 2
+
+    # --- wyznaczenie końców okien (two-pointer, O(n)) ---
+    j_idx = np.empty(n, dtype=np.int64)
+    j = 0
+
+    for i in range(n):
+        while j < n and dist[j] - dist[i] <= window_m:
+            j += 1
+        j_idx[i] = j
+
+    # --- sumy skumulowane ---
+    cumsum = np.cumsum(X2, axis=0)
+
+    # --- wynik ---
+    rms = np.full((n, n_ch), np.nan, dtype=X.dtype)
+
+    for i in range(n):
+        j = j_idx[i]
+        count = j - i
+
+        if count >= min_samples:
+            if i == 0:
+                s = cumsum[j - 1]
+            else:
+                s = cumsum[j - 1] - cumsum[i - 1]
+
+            rms[i] = np.sqrt(s / count)
+
+    rms[i] = rms[i-1]
+    data[:, signal_cols] = rms
+
+    return data

@@ -53,7 +53,8 @@ def loadSignals(state):
             # Słownik do łatwego dostępu po nazwach sygnałów
             name_to_col = {name: i + 1 for i, name in enumerate(signal_names)}
 
-            state.data.append(all_data)
+            state.dataRaw.append(all_data)
+            state.dataHeaders.append(signal_names)
             print("New signal stored")
 
 
