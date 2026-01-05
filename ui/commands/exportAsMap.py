@@ -8,7 +8,7 @@ import numpy as np
 @register("exportSignals2mapper")
 def exportSignals2mapper(state,
                          distanceOnMap = 100,
-                         columnIdx2plot = 13,
+                         columnIdx2plot = 15,
                          columnIdxLatitude = 1,
                          columnIdxLongitude = 2,
                          distanceColumnIdx: int = -1
@@ -23,6 +23,16 @@ def exportSignals2mapper(state,
     if userInput == "e":
         print("Please set up new distance discretization")
         distanceOnMap = input()
+
+
+    print(f"Current column for plotting is: {columnIdx2plot}")
+    print("Press e to edit value or enter to continue")
+
+    userInput = input()
+    if userInput == "e":
+        print("Please set up new column index")
+        columnIdx2plot = input()
+
 
     for idx in range(len(state.dataPostPro)):
 
