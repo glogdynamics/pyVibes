@@ -4,4 +4,5 @@ class AppState:
         self.dataRaw: list = []
         self.dataHeaders: list = []
         self.dataPostPro: list = []
-        self.columns = []
+        self.columns: list[dict] = []
+        self.postProLogicUsed: list = []
