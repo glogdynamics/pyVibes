@@ -56,7 +56,8 @@ def loadSignals(state):
 
         state.dataRaw.append(all_data)
         state.dataHeaders.append(signal_names)
-        print("New signal stored")
+        print("✅ New signal stored")
+
 
 def unpack_mat_struct(mat_struct):
     """Rekurencyjnie rozpakowuje struktury MATLAB-a do słowników Pythona"""
@@ -64,6 +65,7 @@ def unpack_mat_struct(mat_struct):
         return {name: unpack_mat_struct(mat_struct[name][0,0]) for name in mat_struct.dtype.names}
     else:
         return mat_struct
+
 
 def extract_signal(signal_struct):
     """Zamienia sygnał MATLAB-a na strukturę {'name', 'time', 'values', 'increment'}"""

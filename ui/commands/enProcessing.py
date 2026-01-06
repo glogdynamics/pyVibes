@@ -5,8 +5,8 @@ from scipy.signal import upfirdn, lfilter, firwin
 from typing import Sequence
 
 
-@register("ride characteristics")
-def rideCharacteristic(appState,
+@register("Ride Characteristics w/ RMS")
+def rideCharacteristicRms(appState,
                        latColumnIdx: int = 1,
                        longColumnIdx: int = 2,
                        recordFrequency: int = 1200,
@@ -17,106 +17,236 @@ def rideCharacteristic(appState,
                        ) -> None:
     """Measured in vehicle body in vertical(Z) and horizontal(Y) direction
     """
-    dtaIdx = 0
-    data = appState.dataRaw[dtaIdx]
 
-    print("Resampling start!")
-    # Need to fill nan's
-    gpsUpFreq = interpolate_nans(data)
-    # Resample
-    dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
-    # Subtract mean values from vibrations
-    dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25],  axis=0)) * 9.81
-    # Insert time header
-    appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
+    for dtaIdx in range(len(appState.dataRaw)):
 
-    print("Bandpass filtering start!")
-    # Prepare filter
-    [Bp04, Ap10] = butter(2,
-                          Wn=[lowerBand, upperBand],
-                          btype="bandpass",
-                          fs=recordFrequency,
-                          output='ba')
-    # Filter data - only vibes!
-    dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
-    # Replace filtered data in original matrix
-    dataResampled[:,13:25] = dataFiltered[:,13:25]
-    # Remove first and last 100 rows due to filter mess
-    dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)
-    dataResampled = np.delete(dataResampled, slice(len(dataResampled[:,0])-100, len(dataResampled[:,0]), 1), axis=0)
+        data = appState.dataRaw[dtaIdx]
 
-    print("Moving average start!")
-    # Add column with distance
-    timeIncrement = dataResampled[1][0] -dataResampled[0][0]
-    new_col = compute_distance(dataResampled[:, latColumnIdx:longColumnIdx+1], timeIncrement)
-    new_col = np.reshape(new_col, [-1, 1])
-    appState.dataHeaders[dtaIdx].append('Distance [m]')
-    # Insert it as last column
-    dataResampled = np.hstack((dataResampled, new_col))
+        print("Resampling start!")
+        # Need to fill nan's
+        gpsUpFreq = interpolate_nans(data)
+        # Resample
+        dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
+        # Subtract mean values from vibrations
+        dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25],  axis=0)) * 9.81
+        # Insert time header
+        appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
 
-    # Moving average along distance
-    columns = len(dataResampled[0]) -1
-    signal_cols = list(range(13, 25))
-    dataResampledRMS = sliding_rms_by_distance(dataResampled, columns, signal_cols, rmsWindow)
+        print("Bandpass filtering start!")
+        # Prepare filter
+        [Bp04, Ap10] = butter(2,
+                              Wn=[lowerBand, upperBand],
+                              btype="bandpass",
+                              fs=recordFrequency,
+                              output='ba')
+        # Filter data - only vibes!
+        dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
+        # Replace filtered data in original matrix
+        dataResampled[:,13:25] = dataFiltered[:,13:25]
+        # Remove first and last 100 rows due to filter mess
+        dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)
+        dataResampled = np.delete(dataResampled, slice(len(dataResampled[:,0])-100, len(dataResampled[:,0]), 1), axis=0)
 
-    # Add processed data into program controller
-    appState.dataPostPro.append(dataResampledRMS)
-    appState.postProLogicUsed.append("RideCharacteristic")
+        print("Moving average start!")
+        # Add column with distance
+        timeIncrement = dataResampled[1][0] -dataResampled[0][0]
+        new_col = compute_distance(dataResampled[:, latColumnIdx:longColumnIdx+1], timeIncrement)
+        new_col = np.reshape(new_col, [-1, 1])
+        appState.dataHeaders[dtaIdx].append('Distance [m]')
+        # Insert it as last column
+        dataResampled = np.hstack((dataResampled, new_col))
 
-    return dataResampledRMS
+        # Moving average along distance
+        columns = len(dataResampled[0]) -1
+        signal_cols = list(range(13, 25))
+        dataResampledRMS = sliding_rms_by_distance(dataResampled, columns, signal_cols, rmsWindow)
+
+        # Add processed data into program controller
+        appState.dataPostPro.append(dataResampledRMS)
+        appState.postProLogicUsed.append("RideCharacteristicRMS")
+
+        print(f"\n✅ Przeprocesowano dane.\n")
 
 
-@register("Running Safety")
-def runningSafety(appState,
+@register("Ride Characteristics MAX")
+def rideCharacteristicMAX(appState,
+                       latColumnIdx: int = 1,
+                       longColumnIdx: int = 2,
+                       recordFrequency: int = 1200,
+                       resampleFactor: float or int = 3,
+                       lowerBand = 0.4,
+                       upperBand = 10,
+                       ) -> None:
+    """Measured in vehicle body in vertical(Z) and horizontal(Y) direction
+    """
+
+    for dtaIdx in range(len(appState.dataRaw)):
+
+        data = appState.dataRaw[dtaIdx]
+
+        print("Resampling start!")
+        # Need to fill nan's
+        gpsUpFreq = interpolate_nans(data)
+        # Resample
+        dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
+        # Subtract mean values from vibrations
+        dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25],  axis=0)) * 9.81
+        # Insert time header
+        appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
+
+        print("Bandpass filtering start!")
+        # Prepare filter
+        [Bp04, Ap10] = butter(2,
+                              Wn=[lowerBand, upperBand],
+                              btype="bandpass",
+                              fs=recordFrequency,
+                              output='ba')
+        # Filter data - only vibes!
+        dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
+        # Replace filtered data in original matrix
+        dataResampled[:,13:25] = dataFiltered[:,13:25]
+        # Remove first and last 100 rows due to filter mess
+        dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)
+        dataResampled = np.delete(dataResampled, slice(len(dataResampled[:,0])-100, len(dataResampled[:,0]), 1), axis=0)
+
+        # Add column with distance
+        timeIncrement = dataResampled[1][0] -dataResampled[0][0]
+        new_col = compute_distance(dataResampled[:, latColumnIdx:longColumnIdx+1], timeIncrement)
+        new_col = np.reshape(new_col, [-1, 1])
+        appState.dataHeaders[dtaIdx].append('Distance [m]')
+        # Insert it as last column
+        dataResampled = np.hstack((dataResampled, new_col))
+
+        # Add processed data into program controller
+        appState.dataPostPro.append(dataResampled)
+        appState.postProLogicUsed.append("RideCharacteristicMAX")
+
+        print(f"\n✅ Przeprocesowano dane.\n")
+
+
+@register("Running Safety Boogie")
+def runningSafetyBoogie(appState,
                   latColumnIdx: int = 1,
                   longColumnIdx: int = 2,
                   recordFrequency: int = 1200,
                   resampleFactor: float or int = 3,
-                  lowerBand=0.4,
-                  upperBand=10,
-                  rmsWindow=100
+                  lowPass: float or int  = 10,
                   ) -> None:
     """Proceed data postprocessing to evaluate Running Safety(focus on Y_boogie_wheelset)
     """
-    dtaIdx = 0
-    data = appState.dataRaw[dtaIdx]
+    for dtaIdx in range(len(appState.dataRaw)):
 
-    print("Resampling start!")
-    # Need to fill nan's
-    gpsUpFreq = interpolate_nans(data)
-    # Resample
-    dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
-    # Subtract mean values from vibrations
-    dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25], axis=0)) * 9.81
-    # Insert time header
-    appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
+        data = appState.dataRaw[dtaIdx]
 
-    print("Bandpass filtering start!")
-    # Prepare filter
-    [Bp04, Ap10] = butter(2,
-                          Wn =10,
-                          btype="lowpass",
-                          fs=recordFrequency,
-                          output='ba')
-    # Filter data - only vibes!
-    dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
-    # Replace filtered data in original matrix
-    dataResampled[:,13:25] = dataFiltered[:,13:25]
-    # Remove first and last 100 rows due to filter mess
-    dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)
-    dataResampled = np.delete(dataResampled, slice(len(dataResampled[:,0])-100, len(dataResampled[:,0]), 1), axis=0)
+        print("Resampling start!")
+        # Need to fill nan's
+        gpsUpFreq = interpolate_nans(data)
+        # Resample
+        dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
+        # Subtract mean values from vibrations
+        dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25], axis=0)) * 9.81
+        # Insert time header
+        appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
 
-    # Add column with distance
-    timeIncrement = dataResampled[1][0] -dataResampled[0][0]
-    new_col = compute_distance(dataResampled[:, latColumnIdx:longColumnIdx+1], timeIncrement)
-    new_col = np.reshape(new_col, [-1, 1])
-    appState.dataHeaders[dtaIdx].append('Distance [m]')
-    # Insert it as last column
-    dataResampled = np.hstack((dataResampled, new_col))
+        print("Lowpass filtering start!")
+        # Prepare filter
+        [Bp04, Ap10] = butter(2,
+                              Wn =lowPass,
+                              btype="lowpass",
+                              fs=recordFrequency,
+                              output='ba')
+        # Filter data - only vibes!
+        dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
+        # Replace filtered data in original matrix
+        dataResampled[:,13:25] = dataFiltered[:,13:25]
+        # Remove first and last 100 rows due to filter mess
+        dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)
+        dataResampled = np.delete(dataResampled, slice(len(dataResampled[:,0])-100, len(dataResampled[:,0]), 1), axis=0)
 
-    # Add processed data into program controller
-    appState.dataPostPro.append(dataResampled)
-    appState.postProLogicUsed.append("RunningSafety")
+        # Add column with distance
+        timeIncrement = dataResampled[1][0] -dataResampled[0][0]
+        new_col = compute_distance(dataResampled[:, latColumnIdx:longColumnIdx+1], timeIncrement)
+        new_col = np.reshape(new_col, [-1, 1])
+        appState.dataHeaders[dtaIdx].append('Distance [m]')
+        # Insert it as last column
+        dataResampled = np.hstack((dataResampled, new_col))
+
+        # Add processed data into program controller
+        appState.dataPostPro.append(dataResampled)
+        appState.postProLogicUsed.append("RunningSafetyBoogie")
+
+        print(f"\n✅ Przeprocesowano dane.\n")
+
+
+
+@register("Running Safety Body")
+def runningSafetyBody(appState,
+                  latColumnIdx: int = 1,
+                  longColumnIdx: int = 2,
+                  recordFrequency: int = 1200,
+                  resampleFactor: float or int = 3,
+                  lowPass: float or int  = 6,
+                  lowerBand=0.4,
+                  upperBand=4,
+                  ) -> None:
+    """Proceed data postprocessing to evaluate Running Safety(focus on Y_boogie_wheelset)
+    """
+    for dtaIdx in range(len(appState.dataRaw)):
+
+        data = appState.dataRaw[dtaIdx]
+
+        print("Resampling start!")
+        # Need to fill nan's
+        gpsUpFreq = interpolate_nans(data)
+        # Resample
+        dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
+        # Subtract mean values from vibrations
+        dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25], axis=0)) * 9.81
+        # Insert time header
+        appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
+
+        print("Lowpass filtering start for Y!")
+        # Prepare filter
+        [Bp04, Ap10] = butter(2,
+                              Wn =lowPass,
+                              btype="lowpass",
+                              fs=recordFrequency,
+                              output='ba')
+        # Filter data - only vibes!
+        dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
+        # Replace filtered data in original matrix
+        dataResampled[:,14:25:3] = dataFiltered[:,14:25:3]
+
+        print("Bandpass filtering start for Z!")
+        # Prepare filter
+        [Bp04, Ap10] = butter(2,
+                              Wn=[lowerBand, upperBand],
+                              btype="bandpass",
+                              fs=recordFrequency,
+                              output='ba')
+        # Filter data - only vibes!
+        dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
+        # Replace filtered data in original matrix
+        dataResampled[:,15:25:3] = dataFiltered[:,15:25:3]
+
+        # Remove first and last 100 rows due to filter mess
+        dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)
+        dataResampled = np.delete(dataResampled, slice(len(dataResampled[:,0])-100, len(dataResampled[:,0]), 1), axis=0)
+
+        # Add column with distance
+        timeIncrement = dataResampled[1][0] -dataResampled[0][0]
+        new_col = compute_distance(dataResampled[:, latColumnIdx:longColumnIdx+1], timeIncrement)
+        new_col = np.reshape(new_col, [-1, 1])
+        appState.dataHeaders[dtaIdx].append('Distance [m]')
+        # Insert it as last column
+        dataResampled = np.hstack((dataResampled, new_col))
+
+        # Add processed data into program controller
+        appState.dataPostPro.append(dataResampled)
+        appState.postProLogicUsed.append("RunningSafetyBody")
+
+        print(f"\n✅ Przeprocesowano dane.\n")
+
 
 
 def matlab_resample(matrix, resample_rate, orig_sample_rate):
