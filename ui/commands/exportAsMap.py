@@ -127,7 +127,7 @@ def reduce_by_distance_max(data,
     reduced = []
     for b in np.unique(bins):
         chunk = data[bins == b]
-        reduced.append(chunk.max(axis=0))
+        reduced.append(abs(chunk).max(axis=0))
 
     return np.vstack(reduced)
 
