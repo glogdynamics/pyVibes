@@ -21,6 +21,23 @@ def exportSignals(state) -> None:
                  name = fName)
 
 
+@register("exportOriginalSignals")
+def exportOriginalSignals(state) -> None:
+    """Function for CSV export original data
+
+    """
+    for idx in range(len(state.dataRaw)):
+
+        directory = Path(state.dataSegmentsDir[idx]).parent
+        # descript = state.postProLogicUsed[idx]
+        fName = "RawData.csv"
+
+        exporter(dataSet = state.dataRaw[idx],
+                 headers = state.dataHeaders[idx],
+                 directory = str(directory),
+                 name = fName)
+
+
 def exporter(dataSet: np.array,
              headers: list[str],
              directory: str,

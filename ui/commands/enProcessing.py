@@ -3,12 +3,14 @@ import numpy as np
 from scipy.signal import butter as sp_butter
 from scipy.signal import upfirdn, lfilter, firwin
 from typing import Sequence
+import channelConfig as channelConfig
+import copy
 
 
 @register("Ride Characteristics w/ RMS")
 def rideCharacteristicRms(appState,
-                       latColumnIdx: int = 1,
-                       longColumnIdx: int = 2,
+                       latColumnIdx: int = channelConfig.latitude,
+                       longColumnIdx: int = channelConfig.longitude,
                        recordFrequency: int = 1200,
                        resampleFactor: float or int = 3,
                        lowerBand = 0.4,
@@ -23,12 +25,16 @@ def rideCharacteristicRms(appState,
         data = appState.dataRaw[dtaIdx]
 
         print("Resampling start!")
+
         # Need to fill nan's
         gpsUpFreq = interpolate_nans(data)
+
         # Resample
         dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
+
         # Subtract mean values from vibrations
-        dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25],  axis=0)) * 9.81
+        dataResampled[:,channelConfig.signals] = (dataResampled[:,channelConfig.signals] - np.mean(dataResampled[:,channelConfig.signals],  axis=0)) * 9.81
+
         # Insert time header
         appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
 
@@ -42,7 +48,7 @@ def rideCharacteristicRms(appState,
         # Filter data - only vibes!
         dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
         # Replace filtered data in original matrix
-        dataResampled[:,13:25] = dataFiltered[:,13:25]
+        dataResampled[:,channelConfig.signals] = copy.deepcopy(dataFiltered[:,channelConfig.signals])
         # Remove first and last 100 rows due to filter mess
         dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)
         dataResampled = np.delete(dataResampled, slice(len(dataResampled[:,0])-100, len(dataResampled[:,0]), 1), axis=0)
@@ -58,7 +64,7 @@ def rideCharacteristicRms(appState,
 
         # Moving average along distance
         columns = len(dataResampled[0]) -1
-        signal_cols = list(range(13, 25))
+        signal_cols = list(channelConfig.signals)
         dataResampledRMS = sliding_rms_by_distance(dataResampled, columns, signal_cols, rmsWindow)
 
         # Add processed data into program controller
@@ -70,8 +76,8 @@ def rideCharacteristicRms(appState,
 
 @register("Ride Characteristics MAX")
 def rideCharacteristicMAX(appState,
-                       latColumnIdx: int = 1,
-                       longColumnIdx: int = 2,
+                       latColumnIdx: int = channelConfig.latitude,
+                       longColumnIdx: int = channelConfig.longitude,
                        recordFrequency: int = 1200,
                        resampleFactor: float or int = 3,
                        lowerBand = 0.4,
@@ -90,7 +96,7 @@ def rideCharacteristicMAX(appState,
         # Resample
         dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
         # Subtract mean values from vibrations
-        dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25],  axis=0)) * 9.81
+        dataResampled[:,channelConfig.signals] = (dataResampled[:,channelConfig.signals] - np.mean(dataResampled[:,channelConfig.signals],  axis=0)) * 9.81
         # Insert time header
         appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
 
@@ -104,7 +110,7 @@ def rideCharacteristicMAX(appState,
         # Filter data - only vibes!
         dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
         # Replace filtered data in original matrix
-        dataResampled[:,13:25] = dataFiltered[:,13:25]
+        dataResampled[:,channelConfig.signals] = dataFiltered[:,channelConfig.signals]
         # Remove first and last 100 rows due to filter mess
         dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)
         dataResampled = np.delete(dataResampled, slice(len(dataResampled[:,0])-100, len(dataResampled[:,0]), 1), axis=0)
@@ -126,8 +132,8 @@ def rideCharacteristicMAX(appState,
 
 @register("Running Safety Boogie")
 def runningSafetyBoogie(appState,
-                  latColumnIdx: int = 1,
-                  longColumnIdx: int = 2,
+                  latColumnIdx: int = channelConfig.latitude,
+                  longColumnIdx: int = channelConfig.longitude,
                   recordFrequency: int = 1200,
                   resampleFactor: float or int = 3,
                   lowPass: float or int  = 10,
@@ -144,7 +150,7 @@ def runningSafetyBoogie(appState,
         # Resample
         dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
         # Subtract mean values from vibrations
-        dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25], axis=0)) * 9.81
+        dataResampled[:,channelConfig.signals] = (dataResampled[:,channelConfig.signals] - np.mean(dataResampled[:,channelConfig.signals], axis=0)) * 9.81
         # Insert time header
         appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
 
@@ -158,7 +164,7 @@ def runningSafetyBoogie(appState,
         # Filter data - only vibes!
         dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
         # Replace filtered data in original matrix
-        dataResampled[:,13:25] = dataFiltered[:,13:25]
+        dataResampled[:,channelConfig.signals] = dataFiltered[:,channelConfig.signals]
         # Remove first and last 100 rows due to filter mess
         dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)
         dataResampled = np.delete(dataResampled, slice(len(dataResampled[:,0])-100, len(dataResampled[:,0]), 1), axis=0)
@@ -181,8 +187,8 @@ def runningSafetyBoogie(appState,
 
 @register("Running Safety Body")
 def runningSafetyBody(appState,
-                  latColumnIdx: int = 1,
-                  longColumnIdx: int = 2,
+                  latColumnIdx: int = channelConfig.latitude,
+                  longColumnIdx: int = channelConfig.longitude,
                   recordFrequency: int = 1200,
                   resampleFactor: float or int = 3,
                   lowPass: float or int  = 6,
@@ -201,7 +207,7 @@ def runningSafetyBody(appState,
         # Resample
         dataResampled = matlab_resample(gpsUpFreq, 1, resampleFactor)
         # Subtract mean values from vibrations
-        dataResampled[:,13:25] = (dataResampled[:,13:25] - np.mean(dataResampled[:,13:25], axis=0)) * 9.81
+        dataResampled[:,channelConfig.signals] = (dataResampled[:,channelConfig.signals] - np.mean(dataResampled[:,channelConfig.signals], axis=0)) * 9.81
         # Insert time header
         appState.dataHeaders[dtaIdx].insert(0, 'Time [s]')
 
@@ -337,7 +343,7 @@ def compute_sliding_rms_from_gps(
 
         count = j - i
         if count >= min_samples:
-            rms[i:j, 13:25] = np.sqrt(np.mean(signal[i:j, 13:25] ** 2))
+            rms[i:j, channelConfig.signals] = np.sqrt(np.mean(signal[i:j, channelConfig.signals] ** 2))
             #results.append(rms)
 
     #results.append(rms)
@@ -353,7 +359,7 @@ def rmsByDist(signal: np.array,
 
     dist = signal[:, distanceColumnNo]
     rmsData = np.empty_like(signal)
-    X = signal[:, 13:25]  # (n, n_channels)
+    X = signal[:, channelConfig.signals]  # (n, n_channels)
     n, n_ch = X.shape
     X2 = X ** 2
 
@@ -496,7 +502,7 @@ def sliding_rms_by_distance(
     """
 
     dist = data[:, distance_col]
-    X = data[:, signal_cols]
+    X = copy.deepcopy(data[:, signal_cols])
 
     n, n_ch = X.shape
 
