@@ -112,6 +112,112 @@ def exportSignals2mapper(state,
                    header = header)
 
 
+@register("exportOriginalSignals2mapper")
+def exportOriginalSignals2mapper(state,
+                         distanceOnMap = 100,
+                         columnIdx2plot = 15,
+                         columnIdxLatitude = 1,
+                         columnIdxLongitude = 2,
+                         distanceColumnIdx: int = -1,
+                         appender = False
+                         ) -> None:
+    """Export data(reduced) as colormap on the map in html format
+
+    """
+    print(f"Current distance discretization: {distanceOnMap}")
+    print("Press e to edit value or enter to continue")
+
+    userInput = input()
+    if userInput == "e":
+        print("Please set up new distance discretization")
+        distanceOnMap = input()
+
+
+    print(f"Current column for plotting is: {columnIdx2plot}")
+    print("Press e to edit value or enter to continue")
+
+    userInput = input()
+    if userInput == "e":
+        print("Please set up new column index")
+        columnIdx2plot = int(input())
+
+    mapTitle = "Poziom Wibracji"
+    print(f"Current legend name is: {mapTitle}")
+    print("Press e to edit value or enter to continue")
+
+    userInput = input()
+    if userInput == "e":
+        print("Please set up new plot title name")
+        mapTitle = input()
+
+
+    maxContourVal = None
+    print(f"Current max legend contour value is: {maxContourVal}")
+    print("Press e to edit value or enter to continue")
+
+    userInput = input()
+    if userInput == "e":
+        print("Please set up max contour value")
+        maxContourVal = float(input())
+
+
+    print(f"Do You want to plot all dirs in one map?")
+    print("(Y/N)")
+
+    userInput = input()
+    if userInput == "Y":
+        appender = True
+
+    elif userInput == "N":
+        appender = False
+
+
+    dataCumulative = np.empty((0, len(state.dataRaw[0][0])))
+
+    # LOOP on data
+    for idx in range(len(state.dataRaw)):
+
+        fullName2save = Path(state.dataSegmentsDir[idx]).parent
+        fullName2save = fullName2save / f"dataMap_{mapTitle}.html"
+
+        dataReduced = reduce_by_distance_max(data=state.dataRaw[idx],
+                                             distanceColumnIdx=distanceColumnIdx,
+                                             windowLength=distanceOnMap)
+
+        # Save all into one file
+        if appender == True:
+
+            timeOffset = np.max(dataCumulative[:,0], initial=0)
+            distanceOffset = np.max(dataCumulative[:,-1], initial=0)
+            lastRow = len(dataCumulative[:,0])
+
+            # Time and distance cumulation
+            dataCumulative = np.append(dataCumulative,
+                                        dataReduced,
+                                        axis=0)
+
+            dataCumulative[lastRow:, 0] = np.add(dataCumulative[lastRow:, 0], timeOffset)
+            dataCumulative[lastRow:, -1] = np.add(dataCumulative[lastRow:, -1], distanceOffset)
+
+            dataReduced = dataCumulative
+
+        mapObject = prepareMap(data = dataReduced,
+                               columnIdx2plot = columnIdx2plot,
+                               columnIdxLatitude = columnIdxLatitude,
+                               columnIdxLongitude = columnIdxLongitude,
+                               mapTitle = mapTitle,
+                               maxContourVal = maxContourVal)
+
+        exportAsHtmlMap(mapObject, fullName2save)
+
+        dataName = Path(state.dataSegmentsDir[idx]).parent / "dataMap.csv"
+        header = ";".join(state.dataHeaders[0])
+        np.savetxt(str(dataName),
+                   dataReduced,
+                   delimiter = ';',
+                   header = header)
+
+
 def reduce_by_distance_max(data,
                            distanceColumnIdx: int,
                            windowLength: int or float
