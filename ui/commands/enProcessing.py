@@ -221,7 +221,7 @@ def runningSafetyBody(appState,
         # Filter data - only vibes!
         dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
         # Replace filtered data in original matrix
-        dataResampled[:,14:25:3] = dataFiltered[:,14:25:3]
+        dataResampled[:,channelConfig.signals] = dataFiltered[:,channelConfig.signals]
 
         print("Bandpass filtering start for Z!")
         # Prepare filter
@@ -233,7 +233,7 @@ def runningSafetyBody(appState,
         # Filter data - only vibes!
         dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
         # Replace filtered data in original matrix
-        dataResampled[:,15:25:3] = dataFiltered[:,15:25:3]
+        dataResampled[:,channelConfig.signals] = dataFiltered[:,channelConfig.signals]
 
         # Remove first and last 100 rows due to filter mess
         dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)

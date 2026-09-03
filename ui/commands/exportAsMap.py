@@ -24,7 +24,7 @@ def exportSignals2mapper(state,
     userInput = input()
     if userInput == "e":
         print("Please set up new distance discretization")
-        distanceOnMap = input()
+        distanceOnMap = float(input())
 
 
     print(f"Current column for plotting is: {columnIdx2plot}")
