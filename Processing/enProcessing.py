@@ -5,15 +5,12 @@ from scipy.signal import lfilter, butter
 
 def rideCharacteristicRms(dataSeries: np.array,
                           dataDistance: np.array,
-                          appState,
-                       latColumnIdx: int = channelConfig.latitude,
-                       longColumnIdx: int = channelConfig.longitude,
-                       recordFrequency: int = 1200,
-                       resampleFactor: float or int = 3,
-                       lowerBand = 0.4,
-                       upperBand = 10,
-                       rmsWindow = 100
-                       ) -> np.array:
+                          recordFrequency: int = 1200,
+                          resampleFactor: float or int = 3,
+                          lowerBand = 0.4,
+                          upperBand = 10,
+                          rmsWindow = 100
+                          ) -> np.array:
     """Measured in vehicle body in vertical(Z) and horizontal(Y) direction
     """
 
@@ -33,7 +30,7 @@ def rideCharacteristicRms(dataSeries: np.array,
                           fs=recordFrequency,
                           output='ba')
     # Filter data - only vibes!
-    dataFiltered = lfilter(Bp04, Ap10, dataResampled, axis=0)
+    dataResampled = lfilter(Bp04, Ap10, dataResampled, axis=0)
 
     # Remove first and last 100 rows due to filter mess
     dataResampled = np.delete(dataResampled, slice(0, 100, 1), axis=0)

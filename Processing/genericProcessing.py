@@ -1,4 +1,5 @@
 import numpy as np
+import copy
 
 def compute_distance(
         points,
@@ -160,12 +161,11 @@ def matlab_resample(matrix, resample_rate, orig_sample_rate):
 
 
 def sliding_rms_by_distance(
-    data: np.ndarray,
-    distance_col: int,
-    signal_cols: Sequence[int],
-    window_m: float,
-    min_samples: int = 2,
-    ):
+                            data: np.ndarray,
+                            distance: np.array,
+                            window_m: float,
+                            min_samples: int = 2,
+                            ) -> np.array:
     """
     Oblicza sliding RMS po dystansie dla wybranych kolumn sygnałów.
 
@@ -173,7 +173,7 @@ def sliding_rms_by_distance(
     ----------
     data : np.ndarray
         Macierz danych (N x M), kolumny = sygnały, wiersze = próbki.
-    distance_col : int
+    distance : int
         Indeks kolumny zawierającej dystans narastający.
     signal_cols : Sequence[int]
         Indeksy kolumn, dla których liczony jest RMS.
@@ -188,9 +188,7 @@ def sliding_rms_by_distance(
         Macierz (N x len(signal_cols)) z RMS.
         Wiersz i odpowiada początkowi okna.
     """
-
-    dist = data[:, distance_col]
-    X = copy.deepcopy(data[:, signal_cols])
+    X = copy.deepcopy(data)
 
     n, n_ch = X.shape
 
@@ -202,7 +200,7 @@ def sliding_rms_by_distance(
     j = 0
 
     for i in range(n):
-        while j < n and dist[j] - dist[i] <= window_m:
+        while j < n and distance[j] - distance[i] <= window_m:
             j += 1
         j_idx[i] = j
 
@@ -225,6 +223,5 @@ def sliding_rms_by_distance(
             rms[i] = np.sqrt(s / count)
 
     rms[i] = rms[i-1]
-    data[:, signal_cols] = rms
 
-    return data
+    return rms
