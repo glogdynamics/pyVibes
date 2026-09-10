@@ -1,4 +1,4 @@
-import matplotlib as plt
+import matplotlib.pyplot as plt
 
 
 def plot_signals(all_data, name_to_col, signal_list, xlabel="Czas", ylabel="Wartość", title=None):

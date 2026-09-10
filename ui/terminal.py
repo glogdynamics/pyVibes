@@ -22,10 +22,17 @@ def run_submenu(menuConfig):
             continue
 
         name, function = option
-        function()
+        try:
+            result = function()
+            if result is not None:
+                print(result)
+        except (EOFError, KeyboardInterrupt):
+            print("\nCancelled.")
+        except Exception as error:
+            print(f"Error: {error}")
 
 
-def run_terminal(menuConfig):
+def _run_terminal(menuConfig):
     while True:
         print("\n=== MAIN MENU ===")
 
@@ -46,3 +53,10 @@ def run_terminal(menuConfig):
             continue
 
         run_submenu(menu)
+
+
+def run_terminal(menuConfig):
+    try:
+        _run_terminal(menuConfig)
+    except (EOFError, KeyboardInterrupt):
+        print("\nGoodbye.")
